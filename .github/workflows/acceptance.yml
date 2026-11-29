@@ -34,6 +34,10 @@ jobs:
             package: ./internal/datasources/proxy
           - name: Extension data source
             package: ./internal/datasources/extension
+          # Creates a pool, updates it, and acquires and releases one browser.
+          - name: Browser pool lifecycle
+            package: ./internal/resources/browserpool
+            run: ^TestAccBrowserPoolLifecycle$
     # The access token cannot be renewed mid-test, so the job has to finish
     # inside its lifetime.
     timeout-minutes: 15
@@ -86,12 +90,11 @@ jobs:
           # The token is bound to the rule's project, so the tests use that one.
           export KERNEL_API_KEY="$access_token"
           export KERNEL_PROJECT_ID="$(jq -er .project_id <<<"$response")"
-          go test -count=1 -timeout=4m -v ${{ matrix.package }} -run TestAcc
+          go test -count=1 -timeout=4m -v ${{ matrix.package }} -run '${{ matrix.run || 'TestAcc' }}'
 
-  # Tests that act on the organization, use two projects, or acquire a browser
-  # from a pool. A federated token is limited to one project, which also bars
-  # it from changing telemetry destinations, and it cannot acquire from a
-  # pool, so these keep the API key.
+  # Tests that act on the organization or use two projects. A federated token
+  # is limited to one project, which also bars it from changing telemetry
+  # destinations, so these keep the API key.
   durable-resource:
     name: ${{ matrix.name }} acceptance
     runs-on: ubuntu-latest
@@ -99,8 +102,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: Browser pool
+          # The pool's other test runs in the project-level job above.
+          - name: Browser pool project scope
             package: ./internal/resources/browserpool
+            run: ^TestAccBrowserPoolProjectScoped$
             project_id_required: true
           - name: Project
             package: ./internal/resources/project
@@ -176,4 +181,4 @@ jobs:
           if [ -z "$KERNEL_BASE_URL" ]; then
             unset KERNEL_BASE_URL
           fi
-          go test -count=1 -timeout=30m -v ${{ matrix.package }} -run TestAcc
+          go test -count=1 -timeout=30m -v ${{ matrix.package }} -run '${{ matrix.run || 'TestAcc' }}'
