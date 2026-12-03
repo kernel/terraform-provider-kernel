@@ -1,8 +1,10 @@
 # Selected-Surface Acceptance Matrix
 
 This document is the live-API release gate for the provider's selected public
-surface. Unit tests remain the fast default. Acceptance tests run after changes
-reach `main`, through explicit local opt-in, or by manual workflow dispatch.
+surface. Unit tests remain the fast default. Acceptance tests that stay inside
+one project run in the `Acceptance` workflow after changes reach `main` and on
+manual dispatch. The rest need an API key for the whole organization and run
+only through explicit local opt-in.
 
 The selected surface contains four managed resources and four read-only data
 sources. It does not claim coverage for future or unregistered Kernel objects.
@@ -42,8 +44,7 @@ not bound to a project.
 The audit log export destination resource is organization-scoped too. Its test
 needs an API key that is not bound to a project, on a Kernel plan that includes
 audit logs, plus an S3 bucket, its region, and a role that Kernel can assume. The
-test skips locally when those three variables are unset; the workflow fails
-instead.
+test skips when those three variables are unset, so check that it ran.
 
 ## Matrix
 
@@ -82,11 +83,13 @@ go test -count=1 -timeout=30m -v ./internal/datasources/proxy -run TestAcc
 go test -count=1 -timeout=30m -v ./internal/datasources/extension -run TestAcc
 ```
 
-The `Acceptance` workflow runs the same eight packages as separate matrix jobs
-with `fail-fast: false` after changes reach `main` and on manual dispatch.
+### In the workflow
 
-Three of them stay inside one project: the profile, proxy and extension data
-sources. Those jobs hold no stored API key. Each exchanges its GitHub OIDC token for a Kernel access token through
+The `Acceptance` workflow runs four matrix jobs with `fail-fast: false` after
+changes reach `main` and on manual dispatch: the profile, proxy and extension
+data sources, and `TestAccBrowserPoolLifecycle`. Each stays inside one project.
+
+Those jobs hold no stored API key. Each exchanges its GitHub OIDC token for a Kernel access token through
 [workload identity federation](https://www.kernel.sh/docs/info/workload-identity/github-actions)
 and passes it to the provider as `KERNEL_API_KEY`. The token lasts about five
 minutes and cannot be renewed mid-test, so `go test` runs with a four-minute
@@ -94,12 +97,36 @@ timeout. The federation rule's ID comes from the
 `KERNEL_FEDERATION_RULE_ID_ACCEPTANCE` repository variable, and the rule
 accepts this workflow on `main` only.
 
-The other five keep the `KERNEL_API_KEY` secret. The project resource, the
-project data source and the audit log export destination act on the
-organization. Kernel refuses telemetry destination changes from any credential
-that is limited to one project. The browser-pool tests use a second project and
-acquire a browser from a pool. A federated token is limited to one project and
-cannot acquire from a pool.
+### Locally only
+
+The workflow does not run these, and the repository stores no API key for them:
+
+- the project resource, the project data source and the audit log export
+  destination, which act on the organization;
+- the telemetry destination, which Kernel refuses to change from any credential
+  that is limited to one project;
+- `TestAccBrowserPoolProjectScoped`, which uses a second project.
+
+A federated token is limited to one project, so each needs an API key that is
+not bound to one. Run them before tagging a release, and after changing any of
+those packages:
+
+1. In the Kernel dashboard, create an API key that is not bound to a project.
+   Give it the shortest expiry that covers the run.
+2. Export it as `KERNEL_API_KEY` with the other variables under
+   [Environment](#environment). Set `KERNEL_ALT_PROJECT_ID` to a second project
+   for the browser-pool test.
+3. Run:
+
+   ```sh
+   go test -count=1 -timeout=30m -v ./internal/resources/project -run TestAcc
+   go test -count=1 -timeout=30m -v ./internal/resources/telemetrydestination -run TestAcc
+   go test -count=1 -timeout=30m -v ./internal/resources/auditlogexportdestination -run TestAcc
+   go test -count=1 -timeout=30m -v ./internal/datasources/project -run TestAcc
+   go test -count=1 -timeout=30m -v ./internal/resources/browserpool -run '^TestAccBrowserPoolProjectScoped$'
+   ```
+
+4. Delete the API key.
 
 ## Outside The Selected Surface
 
@@ -115,6 +142,7 @@ Record the following in the release PR or release issue:
 ```text
 Commit:
 Workflow run URL:
+Local run by:
 API environment:
 Started at:
 Completed at:

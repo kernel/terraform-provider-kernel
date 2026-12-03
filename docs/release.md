@@ -19,7 +19,7 @@ Use this checklist before publishing a Kernel Terraform provider version.
   checks each archive, and verifies checksum coverage. A snapshot skips signing
   and is not a publishable release.
 - Run the complete [selected-surface acceptance matrix](acceptance.md) with real credentials against the release commit.
-  - The `Acceptance` workflow runs all eight packages as independent matrix jobs after changes reach `main` and supports manual dispatch. Keep live tests out of pull-request CI.
+  - The `Acceptance` workflow runs the tests that stay inside one project after changes reach `main` and supports manual dispatch. Run the rest locally with a temporary API key, as the matrix describes, and delete the key afterwards. Keep live tests out of pull-request CI.
   - Process-level timeouts can bypass Go test cleanup. After an interrupted or hard-timeout run:
     1. In the Kernel dashboard or durable API, find projects, browser pools, profiles, proxies, extensions, and telemetry destinations named `kernel-tf-*`, and audit log export destinations whose prefix starts with `kernel-tf-`, that were created during the failed workflow run.
     2. Delete leaked browser pools with `force=false`. If deletion conflicts with a lease, wait for the lease to end; do not force-release or recover the browser from Terraform cleanup.
