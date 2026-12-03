@@ -148,9 +148,11 @@ providers or modules.
 
 ## Acceptance Tests
 
-Acceptance tests run automatically after changes reach `main` and can also be
-started manually through the `Acceptance` workflow. Local runs remain opt-in
-because they create real Kernel resources.
+Acceptance tests that stay inside one project run automatically after changes
+reach `main` and can also be started manually through the `Acceptance`
+workflow. Tests that act on the organization or use two projects run locally
+only, with a temporary API key. Local runs remain opt-in because they create
+real Kernel resources.
 
 Required for all acceptance tests:
 
